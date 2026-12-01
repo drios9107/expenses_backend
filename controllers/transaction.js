@@ -1,4 +1,5 @@
 const dbFunctions = require('../utils/mongooseDbFunctions')
+const { uploadImage, deleteImage, extractImagePayload } = require('../utils/cloudinary')
 const model = require('../models/transaction')
 const categories = require('../models/category')
 const subCategories = require('../models/subCategory')
@@ -412,14 +413,23 @@ exports.create = [
 	handleCategories,
 	async (req, res) => {
 		try {
-			const response = await dbFunctions.insertOne(model, req?.body)
-			if (response?.status === 'error') return res.status(500).res.json(response)
+			const { imageBase64, data } = extractImagePayload(req.body)
+			const transactionData = { ...data }
+
+			if (imageBase64) {
+				const uploaded = await uploadImage(imageBase64)
+				Object.assign(transactionData, uploaded)
+			}
+
+			const response = await dbFunctions.insertOne(model, transactionData)
+			if (response?.status === 'error') return res.status(500).json(response)
 
 			return sendCreateUpdateSuccessResponse(res, model, response?._id, {
 				populate: populateCategoryAndSubCategory
 			})
 		} catch (err) {
-			return res.status(500).json({ status: 'error', message: err.message })
+			const status = err.statusCode || 500
+			return res.status(status).json({ status: 'error', message: err.message })
 		}
 	}
 ]
@@ -457,14 +467,17 @@ exports.createMany = async (req, res) => {
 
 exports.delete = async (req, res) => {
 	try {
-		const response = await dbFunctions.deleteOne(model, req?.params?.id)
+		const existing = await dbFunctions.findOne(model, req.params.id)
+		if (!existing) {
+			return res.status(404).json({ status: 'error', message: 'No encontrado' })
+		}
 
+		const response = await dbFunctions.deleteOne(model, req.params.id)
 		if (response?.status === 'error') return res.status(500).json(response)
 
-		return res.json({
-			status: 'success',
-			id: req?.params?.id
-		})
+		if (existing.imagePublicId) deleteImage(existing.imagePublicId)
+
+		return res.json({ status: 'success', id: req.params.id })
 	} catch (err) {
 		return deleteJsonError(res, err)
 	}
@@ -474,15 +487,29 @@ exports.update = [
 	handleCategories,
 	async (req, res) => {
 		try {
-			const response = await dbFunctions.updateOne(model, req?.params?.id, req?.body)
+			const { imageBase64, data } = extractImagePayload(req.body)
+			const transactionData = { ...data }
+			let oldPublicId = null
 
+			if (imageBase64) {
+				const existing = await dbFunctions.findOne(model, req.params.id)
+				oldPublicId = existing?.imagePublicId
+
+				const uploaded = await uploadImage(imageBase64)
+				Object.assign(transactionData, uploaded)
+			}
+
+			const response = await dbFunctions.updateOne(model, req.params.id, transactionData)
 			if (response?.status === 'error') return res.status(500).json(response)
+
+			if (oldPublicId) deleteImage(oldPublicId)
 
 			return sendCreateUpdateSuccessResponse(res, model, response?._id, {
 				populate: populateCategoryAndSubCategory
 			})
 		} catch (err) {
-			return res.status(500).json({ status: 'error', message: err.message })
+			const status = err.statusCode || 500
+			return res.status(status).json({ status: 'error', message: err.message })
 		}
 	}
 ]

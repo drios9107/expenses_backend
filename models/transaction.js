@@ -35,6 +35,14 @@ const schema = new mongoose.Schema({
 		type: String,
 		required: false
 	},
+	image: {
+		type: String,
+		required: false
+	},
+	imagePublicId: {
+		type: String,
+		default: null
+	},
 	isRecurrent: {
 		type: Boolean,
 		required: false
