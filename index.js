@@ -33,8 +33,8 @@ app.use(
 	})
 )
 
-app.use(express.urlencoded({ extended: true }))
-app.use(express.json())
+app.use(express.urlencoded({ extended: true, limit: '5mb'  }))
+app.use(express.json({ limit: '5mb' }))
 app.use(cookieParser())
 app.use(dbMiddleware)
 app.use(verifyToken)
